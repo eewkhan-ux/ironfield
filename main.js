@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id)
 const practice=!!window.practiceLoader
 const calls=['Regroup here','Need fuel','Under fire','Area clear','Cover me','On my way']
 const origin={x:0,y:0}
-let ws,frame,land,me,team=0,mapPick='training',mode='',focusId=0,jump=null,gun='shell',held=0,scan=false,renderKey='',interval,slotToErase,errored=false
+let ws,frame,land,me,team=0,mapPick='training',mode='',focusId=0,aim=null,gun=defaultWeapon,held=0,renderKey='',roster=[],note=null,interval,slotToErase,errored=false
 function el(tag,value,parent,cls){
  const n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;parent.append(n);return n
 }
@@ -27,12 +27,13 @@ function send(Action,data={}){
 }
 function hangar(s){
  clearInterval(interval);release()
- frame=null;mode='';gun='shell';origin.x=0;origin.y=0;renderKey=''
- document.body.classList.remove('play');$('battle').hidden=true;$('lobby').hidden=false
+ frame=null;mode='';leaving=false;$('leaving').hidden=$('death').hidden=true;gun=defaultWeapon;origin.x=0;origin.y=0;renderKey=''
+ document.body.classList.remove('play');$('battle').hidden=true;$('lobby').hidden=board.open
  // Free streamed map chunks while in the hangar.
  selectWorld('');land=null;$('drawer').hidden=true
  if(!s)return
- $('slots').replaceChildren();$('ranks').replaceChildren()
+ roster=s.Slots;$('openBoard').disabled=false
+ $('slots').replaceChildren()
  $('status').textContent=s.Error||('Online   /   '+s.Slots.length+' of 4 slots')
  $('create').hidden=s.Slots.length>=4
  for(const v of s.Slots){
@@ -42,13 +43,9 @@ function hangar(s){
   el('p',rank[c.Rank]+' · '+c.Score+' pts · '+c.Kills+' kills · '+c.Deaths+' deaths',card)
   const actions=el('div','',card,'choices')
   const play=Mode=>send('play',{ID:v.ID,Mode})
-  btn(actions,'Competitive',()=>play('competitive'),'gold')
-  btn(actions,'Crown Divide',()=>play('crown'),'gold')
-  btn(actions,'Train · '+rank[v.Training.Rank],()=>play('training'))
+  for(const m of onlineMaps)btn(actions,m.name+(m.training?' · '+rank[v.Training.Rank]:''),()=>play(m.key),m.cls)
   btn(actions,'Delete',()=>{slotToErase=v;$('prompt').textContent='Permanently delete '+v.Name+' and all saved progress in both maps?';$('confirm').showModal()})
  }
- const leaders=el('details','',$('ranks'));el('summary','Competitive leaders',leaders)
- s.Leaders.forEach((v,i)=>el('p',(i+1)+'. '+v.Name+' · '+v.Score+' pts · '+v.Kills+' kills',leaders))
 }
 $('no').onclick=()=>$('confirm').close()
 $('yes').onclick=()=>{send('delete',{ID:slotToErase.ID,Confirm:slotToErase.Name});$('confirm').close()}
@@ -65,33 +62,38 @@ function receive(s){
   try{localStorage.setItem('ironfield-pilot',s.Token)}catch{}
   $('make').disabled=false
  }
+ if(s.Records)try{localStorage.setItem('ironfield-records',JSON.stringify(s.Records))}catch{}
+ if(s.Board&&board.open)showBoard(s.Board)
  if(s.Slots){hangar(s);return}
  if(!s.Field){
   if(s.Error){errored=!s.Error.includes('already connected');$('status').textContent=s.Error}
   return
  }
- if(s.Ground){land=s.Ground;gun='shell';mode='';focusId=0;jump=null;selectWorld(s.Field.Map);oldOverview=null;renderKey=''}
+ if(s.Ground){land=s.Ground;gun=defaultWeapon;mode='';focusId=0;aim=null;selectWorld(s.Field.Map);oldOverview=null;renderKey=''}
  if(frame&&s.Field.Self.Deaths!==frame.Self.Deaths){mode='';release()}
  const before=frame
  frame=s.Field
  me=frame.Tanks.find(t=>t.ID===frame.ID)
  if(!me||!land)return
  capture(before,frame)
- if(gun!=="shell"&&!frame.Self.Gear[gun[0].toUpperCase()+gun.slice(1)])gun="shell"
+ if(roundsLeft(frame.Self.Gear,gun)===0)gun=defaultWeapon
  if(frame.Lock)release()
  origin.x=frame.Camera.X;origin.y=frame.Camera.Y
  $('battle').hidden=false;$('lobby').hidden=true;document.body.classList.add('play')
- $('notice').textContent=s.Error||frame.Notice||frame.Radio||''
+ if(note?.until<performance.now())note=null
+ $('notice').textContent=s.Error||note?.text||frame.Notice||frame.Radio||''
  render()
+ showDeath(before)
+ followLeave()
 }
 function render(){
  if(!frame)return
  if(mode==='map'){
-  if(jump)jump.ok=jump.cost<frame.Self.Fuel&&!['~','#'].includes(land[jump.Y][jump.X])&&!frame.Tanks.some(t=>t.X===jump.X&&t.Y===jump.Y)
-  overview(frame,land,origin,focusId,jump)
+  if(aim)aim=plan(aim)
+  overview(frame,land,origin,focusId,aim)
  }else tactical(frame,land,origin)
  const t=frame.Self,g=t.Gear
- const key=[mode,layout,frame.Map,mode==='gear'?t.Score:0,gun,!!jump?.ok,frame.Lock,t.Rank,t.Deaths,frame.ExitWait>0,frame.Radar>0&&frame.Wide,JSON.stringify(g)].join('/')
+ const key=[mode,layout,frame.Map,mode==='gear'?t.Score:0,gun,frame.Lock,t.Rank,t.Deaths,frame.Radar>0&&frame.Wide,JSON.stringify(g)].join('/')
  if(key!==renderKey){
   renderKey=key
   const dock=$('dock'),sheet=$('sheet')
@@ -116,8 +118,9 @@ function render(){
    el('p',t.Score+' points · '+t.Kills+' kills · '+t.Deaths+' deaths · '+me.Awards,sheet)
    el('p',g.Shield+' auto shields · '+g.Radar+' extended scans · '+g.Mines+' mines',sheet)
    const line=el('div','',sheet,'choices')
-   for(const k of ['Shell','Dual','Missile','Homing']){
-    btn(line,k+'  '+(g[k]??'∞'),()=>{gun=k.toLowerCase();openPanel('')},gun===k.toLowerCase()?'gold':'').disabled=g[k]===0
+   for(const w of weapons){
+    const left=roundsLeft(g,w.key)
+    btn(line,w.label+'  '+(left??'∞'),()=>{gun=w.key;openPanel('')},gun===w.key?'gold':'').disabled=left===0
    }
    el('p',frame.Promotion,sheet)
    el('p','Hold an enemy to fire. Use Lock after a teleport to launch one more homing missile.',sheet)
@@ -125,51 +128,35 @@ function render(){
    el('h2','Team radio',sheet)
    const line=el('div','',sheet,'choices')
    calls.forEach((v,Choice)=>btn(line,v,()=>{send('call',{Choice});openPanel('')}))
-  }else if(mode==='exit'){
-   el('h2',practice?'End practice?':'Return to hangar?',sheet)
-   el('p',practice?'This solo session resets on exit.':"Server progress saves automatically. Exit after 10 seconds out of combat.",sheet)
-   if(practice||frame.ExitWait<=0)btn(sheet,'Leave map',()=>practice?hangar():send('leave'),'gold')
-   else el('p','',sheet).id='wait'
   }
  }
  if(mode==='map'){
-  mapDock($('hud').getContext('2d'),frame,me,gun)
+  mapDock($('hud').getContext('2d'),frame,me,aim)
   $('hud').setAttribute('aria-label',Math.ceil(t.Fuel)+' fuel, '+t.Score+' points, '+g.Mines+' mines, '+gun)
   return
  }
  if(!mode){updateDock();return}
  $('fuel').textContent=Math.ceil(t.Fuel)+' fuel · '+t.Score+' pts'
-
- $('wait')&&($('wait').textContent='In combat · '+Math.ceil(frame.ExitWait)+'s')
  document.querySelector('meter').value=t.Fuel
 }
-function openPanel(next){release();mode=next;focusId=0;jump=null;render()}
+function openPanel(next){
+ if(frame.Respawn>0)next=''
+ release();mode=next;focusId=0;aim=null;press=null;render()
+}
+// A short message from this client, shown above the server's own notices.
+function say(text){note={text,until:performance.now()+2200};$('notice').textContent=text}
 function locationOnField(e){
  const r=$('field').getBoundingClientRect()
  return [(e.clientX-r.left)*1064/r.width,(e.clientY-r.top)*504/r.height]
 }
-function inspect(e,drag=false){
- const [x,y]=locationOnField(e)
- const n=land.length,s=480/n
- const X=Math.floor((x-292)/s),Y=Math.floor((y-12-(drag&&e.pointerType==='touch'?44:0))/s)
- if(X<0||Y<0||X>=land[0].length||Y>=n)return
- const dist=t=>Math.hypot(t.X-X,t.Y-Y)
- const t=[...frame.Tanks].sort((a,b)=>dist(a)-dist(b))[0]
- if(dist(t)<=(drag?20:10)/s){
-  focusId=t.ID;jump=null
- }else if(!drag){
-  focusId=0;const full=.95*(frame.Capacity||1000)
-  jump={X,Y,cost:Math.min(full,full*Math.hypot(me.X-X,me.Y-Y)/(Math.max(n,land[0].length)-1))}
- }
- render()
-}
-function release(){clearInterval(held);held=0;scan=false}
+function release(){clearInterval(held);held=0}
 $('lock').onclick=()=>send('pursue')
 $('field').onpointerdown=e=>{
  if(!frame||!e.isPrimary)return
  e.currentTarget.setPointerCapture(e.pointerId)
  release()
- if(mode==='map'){scan=true;inspect(e);return}
+ if(mode==='map'){mapDown(e);return}
+ if(frame.Respawn>0)return
  const [x,y]=locationOnField(e),X=origin.x+Math.floor(x/56),Y=origin.y+Math.floor(y/56)
  const t=frame.Tanks.find(v=>v.X===X&&v.Y===Y)
  if(!t)send('walk',{X,Y})
@@ -180,13 +167,21 @@ $('field').onpointerdown=e=>{
   if(!frame.Lock)held=setInterval(fire,1050)
  }
 }
-$('field').onpointermove=e=>{if(mode==='map'&&(scan||e.pointerType==='mouse'&&!jump))inspect(e,true)}
+$('field').onpointermove=e=>{if(frame&&mode==='map')mapMove(e)}
+$('field').onpointerup=e=>{if(frame&&mode==='map')mapUp(e)}
+$('stay').onclick=quit
 for(const event of ['pointerup','pointercancel','blur','pagehide'])window.addEventListener(event,release)
+// Battle shortcuts. Browser shortcuts such as Cmd+R stay untouched.
+const shortcuts={
+ Escape:()=>openPanel(''),
+ m:()=>openPanel(mode==='map'?'':'map'),
+ r:()=>send('scan'),
+ q:quit
+}
 window.addEventListener('keydown',e=>{
- if(!frame||e.repeat)return
- if(e.key==='Escape')openPanel('')
- if(e.key==='m')openPanel(mode==='map'?'':'map')
- if(e.key==='r')send('scan')
+ if(e.repeat||e.metaKey||e.ctrlKey||e.altKey)return
+ if(!frame){if(e.key==='Escape'&&board.open&&!$('tankCard').open)closeBoard();return}
+ shortcuts[e.key.length===1?e.key.toLowerCase():e.key]?.()
 })
 function connect(){
  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/stream')
@@ -200,27 +195,28 @@ function connect(){
 layoutPicker($('layoutChoice'))
 // Solo practice picks a map. The single-file board build omits the streamed Crown Divide art.
 function chooseMap(k){
- mapPick=k;$('mapChoice').replaceChildren()
- const maps=[['training','Dust Range'],...(window.ironfieldNoCrown?[]:[['crown','Crown Divide']])]
- for(const [key,name] of maps){
-  const b=btn($('mapChoice'),name,()=>chooseMap(key))
-  b.setAttribute('aria-pressed',key===mapPick)
-  if(key===mapPick)b.className='gold'
- }
- $('heading').textContent=k==='crown'?'Crown Divide':'Dust Range'
- $('intro').textContent=k==='crown'?'Solo practice on the 96 × 96 Crown Divide map against 12 bots. Full ranks. Progress resets when you leave.':'Solo practice against 12 bots. Try landscape mode. Progress resets when you leave.'
+ const maps=soloMaps.filter(m=>!(m.streamed&&window.ironfieldNoCrown))
+ const pick=maps.find(m=>m.key===k)||maps[0]
+ mapPick=pick.key;$('mapChoice').replaceChildren()
+ for(const m of maps)btn($('mapChoice'),m.name,()=>chooseMap(m.key),m===pick?'gold':'').setAttribute('aria-pressed',m===pick)
+ $('heading').textContent=pick.name
+ $('intro').textContent=pick.about
 }
+$('boardAbout').textContent=practice
+ ?'Your solo results on this device. Weeks start on Monday, UTC.'
+ :'Points from competitive battles. Training does not count. Weeks start on Monday, UTC.'
 artReady.then(()=>{
  choose(0)
  if(practice){
   $('maps').hidden=false
-  chooseMap(new URLSearchParams(location.search).get('map')==='crown'?'crown':'training')
+  chooseMap(new URLSearchParams(location.search).get('map'))
   $('status').textContent='Loading simulation…'
   $('name').value='Rook'
   $('make').textContent='Start practice →'
   window.practiceLoader().then(()=>{
    $('status').textContent='Ready  /  Solo practice'
-   $('make').disabled=false
+   $('make').disabled=$('openBoard').disabled=false
+   try{window.practiceRecords?.(localStorage.getItem('ironfield-records')||'{}')}catch{}
   }).catch(()=>{$('status').textContent='Practice could not load. Try a current browser with WebAssembly.'})
  }else connect()
 

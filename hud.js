@@ -48,16 +48,8 @@ function mapControls(dock){
  const back=btn(dock,'Back',()=>openPanel(''))
  back.style.left='1%'
  back.style.width='20%'
- if(!jump?.ok)return
- const go=btn(dock,'Jump',()=>{
-  if(!jump?.ok)return
-  send('jump',{X:jump.X,Y:jump.Y})
-  openPanel('')
- })
- go.style.left='79%'
- go.style.width='20%'
 }
-function mapDock(g,f,player){
+function mapDock(g,f,player,aim){
  strip(g,1064,100)
  plate(g,20,13,198,74)
  pixel(g,'BACK',93,35,4)
@@ -68,15 +60,8 @@ function mapDock(g,f,player){
  g.imageSmoothingEnabled=true;g.drawImage(chassis(t,72),269,13)
  pixel(g,t.Name,370,22,3)
  pixel(g,rank[t.Rank],370,57,2,gold)
- if(jump){
-  pixel(g,'COST',656,23,2,'#b4dae2')
-  pixel(g,Math.ceil(jump.cost),656,49,3)
-  plate(g,846,13,198,74,jump.ok)
-  pixel(g,jump.ok?'JUMP':'BLOCKED',945,36,4,jump.ok?gold:'#ff947b',true)
- }else{
-  pixel(g,'POSITION',656,23,2,'#b4dae2')
-  pixel(g,t.X+','+t.Y,656,49,3)
-  pixel(g,'FUEL',889,23,2,'#b4dae2')
-  pixel(g,Math.ceil(f.Self.Fuel),889,49,3)
- }
+ const cell=(x,name,value,color)=>{pixel(g,name,x,23,2,'#b4dae2');pixel(g,value,x,49,3,color)}
+ if(aim)cell(656,'COST',Math.ceil(aim.cost),aim.ok?undefined:'#ff947b')
+ else cell(656,'POSITION',t.X+','+t.Y)
+ cell(889,'FUEL',Math.ceil(f.Self.Fuel))
 }

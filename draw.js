@@ -1,6 +1,3 @@
-const palette=['#c141ff','#127aff','#ff3037','#ff9c15']
-const teams=['Violet','Cobalt','Crimson','Amber']
-const rank=['Recruit','Private','Corporal','Sergeant','Lieutenant','Captain','Major','Colonel','General','Field Marshal']
 const ink='#062532',gold='#ffcf68'
 const ctx=document.querySelector('#field').getContext('2d')
 function shade(color,f){
@@ -28,8 +25,8 @@ function tactical(f,land,origin){
   ctx.fillStyle='#fffada';ctx.fillRect(px(p)-3,py(p)-3,6,6)
  }
  for(const p of f.Items){
-  const size=p.Kind==='fuel'?40:p.Kind==='crate'?44:36
-  const icon=p.Kind==='safe'?allyMine(size):art('icons',p.Kind==='fuel'?'fuel':p.Kind==='crate'?'crate':'mine',size)
+  const look=pickupArt[p.Kind]||pickupArt.crate,size=look.size
+  const icon=look.ally?allyMine(size):art('icons',look.icon,size)
   shadow(ctx,px(p),py(p)+13,17)
   ctx.imageSmoothingEnabled=true
   ctx.drawImage(icon,px(p)-size/2,py(p)-size/2)
@@ -58,7 +55,7 @@ function worldTexture(land){
  }).catch(()=>{})
  return out
 }
-function overview(f,land,origin,focus,jump){
+function overview(f,land,origin,focus,aim){
  if(oldOverview!==land){mapCache=worldTexture(land);oldOverview=land}
  const n=land.length,s=480/n
  strip(ctx,1064,504)
@@ -69,9 +66,10 @@ function overview(f,land,origin,focus,jump){
  ctx.strokeStyle=palette[me.Team];ctx.lineWidth=3;ctx.strokeRect(292+s*origin.x,12+s*origin.y,19*s,9*s)
  const label=(x,y,v,c='#ffefd2',z=3)=>pixel(ctx,v,x,y,z,c)
  label(32,95,'WORLD MAP',gold,4);label(32,143,(f.Map||f.Mode)+'  '+n+'X'+n,'#96d4da',2)
- label(32,214,'TAP A CONTACT',undefined,2);label(32,241,'SLIDE TO INSPECT',undefined,2)
- label(32,309,'SELECT OPEN LAND',undefined,2);label(32,337,'TO PLAN A JUMP',undefined,2)
- if(!f.Tanks.some(t=>t.ID===focus)&&!jump){
+ label(32,214,'CLICK ANYWHERE',undefined,2);label(32,241,'TO TELEPORT',undefined,2)
+ label(32,309,'HOVER OR SLIDE',undefined,2);label(32,337,'TO INSPECT',undefined,2)
+ const known=f.Tanks.some(t=>t.ID===focus)
+ if(!known&&!aim){
   label(820,196,'CONTACTS',gold,3)
   label(820,239,f.Tanks.length+' TANKS',undefined,3)
  }
@@ -88,16 +86,17 @@ function overview(f,land,origin,focus,jump){
    t.Awards.split(' + ').forEach((a,i)=>label(805,340+i*23,a,'#a9d8d7',2))
   }
  }
- if(jump){
-  brackets(ctx,292+(jump.X+.5)*s,12+(jump.Y+.5)*s,16)
-  label(815,126,'JUMP',gold,4);label(815,187,jump.X+' , '+jump.Y)
-  label(815,246,'COST   '+jump.cost.toFixed(1),undefined,2);label(815,280,'LEFT   '+(f.Self.Fuel-jump.cost).toFixed(1),undefined,2)
-  if(!jump.ok)label(815,338,'UNAVAILABLE','#ff9784',2)
-  // Magnified destination preview for finger precision on large maps.
-  const k=11,side=mapCache.width/n,box=132,x0=842,y0=362
-  ctx.fillStyle='#02131c';ctx.fillRect(x0-4,y0-4,box+8,box+8)
-  ctx.imageSmoothingEnabled=false
-  ctx.drawImage(mapCache,(jump.X-5)*side,(jump.Y-5)*side,k*side,k*side,x0,y0,box,box)
-  ctx.strokeStyle=jump.ok?gold:'#ff9784';ctx.lineWidth=3;ctx.strokeRect(x0+5*box/k,y0+5*box/k,box/k,box/k)
- }
+ if(!aim)return
+ brackets(ctx,292+(aim.X+.5)*s,12+(aim.Y+.5)*s,16)
+ if(known)return
+ label(815,126,'TELEPORT',gold,3);label(815,187,aim.X+' , '+aim.Y)
+ label(815,246,'COST   '+Math.ceil(aim.cost),undefined,2)
+ if(aim.ok)label(815,280,'LEFT   '+Math.floor(f.Self.Fuel-aim.cost),undefined,2)
+ else label(815,280,'NOT ENOUGH FUEL','#ff9784',2)
+ // Magnified destination preview for finger precision on large maps.
+ const k=11,side=mapCache.width/n,box=132,x0=842,y0=330
+ ctx.fillStyle='#02131c';ctx.fillRect(x0-4,y0-4,box+8,box+8)
+ ctx.imageSmoothingEnabled=false
+ ctx.drawImage(mapCache,(aim.X-5)*side,(aim.Y-5)*side,k*side,k*side,x0,y0,box,box)
+ ctx.strokeStyle=aim.ok?gold:'#ff9784';ctx.lineWidth=3;ctx.strokeRect(x0+5*box/k,y0+5*box/k,box/k,box/k)
 }

@@ -21,7 +21,6 @@ function layoutPicker(parent){
 }
 const iconNames=Object.keys(frames.icons)
 const shortRank=['RCT','PVT','CPL','SGT','LT','CPT','MAJ','COL','GEN','FM']
-const weapons=[['shell','Shell'],['dual','Dual'],['missile','Missile'],['homing','Homing']]
 // Icons and portraits are CSS sprites on the shared atlases: no extra canvases.
 function icon(name,parent,cls='ico'){
  const i=el('span','',parent,cls),[x,y]=frames.icons[name]
@@ -47,8 +46,7 @@ function key(parent,id,label,iconName,fn,o={}){
  b.disabled=!!o.disabled
  return b
 }
-function gearCount(k){return frame.Self.Gear[k[0].toUpperCase()+k.slice(1)]}
-function pick(k){gun=k==='shell'||gun===k?'shell':k;render()}
+function pick(k){gun=gun===k?defaultWeapon:k;render()}
 function utilityKeys(parent){
  const g=frame.Self.Gear
  key(parent,'map','Map','map',()=>openPanel('map'))
@@ -57,8 +55,8 @@ function utilityKeys(parent){
  key(parent,'mine','Mines','mine',()=>send('mine'),{qty:g.Mines,disabled:!g.Mines})
 }
 function weaponKeys(parent){
- for(const [k,label] of weapons){
-  const qty=k==='shell'?null:gearCount(k)
+ for(const {key:k,label} of weapons){
+  const qty=roundsLeft(frame.Self.Gear,k)
   key(parent,k,label,k,()=>pick(k),{qty,disabled:qty===0,on:gun===k,pressed:gun===k})
  }
 }
@@ -71,8 +69,8 @@ function hpBar(parent,segments){
 // Selected weapon expands with its round count. Shell stays explicitly selectable.
 function ammoStrip(parent){
  const strip=el('div','',parent,'ammo')
- for(const [k,label] of weapons){
-  const qty=k==='shell'?null:gearCount(k),on=gun===k
+ for(const {key:k,label} of weapons){
+  const qty=roundsLeft(frame.Self.Gear,k),on=gun===k
   const b=btn(strip,'',()=>pick(k),'seg'+(on?' on':''))
   b.setAttribute('aria-label',label+(qty!=null?', '+qty+' left':', unlimited'))
   b.setAttribute('aria-pressed',on)
@@ -131,7 +129,7 @@ function buildTop(){
  const log=btn(right,'Log',()=>{$('drawer').hidden=!$('drawer').hidden;log.setAttribute('aria-expanded',!$('drawer').hidden)},'plate chip')
  log.id='toggleLog';log.setAttribute('aria-expanded',!$('drawer').hidden)
  el('i','',log,'burger')
- btn(right,'Exit',()=>openPanel('exit'),'plate chip')
+ btn(right,'Exit',quit,'plate chip').title='Back to the lobby (Q)'
  buildDrawer()
 }
 function buildDrawer(){
@@ -145,7 +143,7 @@ function buildDrawer(){
  const row=el('div','',d,'extra choices')
  btn(row,'Radio',()=>openPanel('radio'),'radio-in-log')
  btn(row,'Loadout',()=>openPanel('gear'))
- btn(row,'Exit',()=>openPanel('exit'),'gold')
+ btn(row,'Exit',quit,'gold')
  el('label','Bottom layout',d,'extra')
  layoutPicker(d).classList.add('extra')
 }

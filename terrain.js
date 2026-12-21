@@ -89,7 +89,6 @@ function bake(map){
 }
 // Large worlds stream pre-painted WebP chunks instead of baking the whole map.
 // Only chunks near the camera stay decoded, which keeps iPhone memory low.
-const streamed={'Crown Divide':'world/crown/'}
 let world=null,worldName=''
 const chunkCache=new Map(),CHUNK_LIMIT=8
 function selectWorld(name){

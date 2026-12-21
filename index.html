@@ -6,19 +6,29 @@
 <section class="intro"><div class="brand"><i></i> IRONFIELD</div>
 <div class="terrain"><canvas id="cover" width="500" height="270"></canvas></div>
 <h1 id="heading">Tank hangar</h1><p id="intro">Create a tank or deploy an existing one. Training and competitive stats are saved separately.</p>
-<details><summary>How to play</summary><p>Tap ground to move. Hold an enemy to fire within eight tiles. Blue water blocks movement. Rocks also block shots. Radar sweeps five tiles. Extra scans the entire view. Tap a weapon twice to return to shells. Log opens battle reports, settings and Exit. Scan for crates and enemy mines. Drive over green cans to restore fuel.</p><p>Tap the backpack to change ammo. Shields work automatically. After a rival escapes, use Lock within three seconds. A second teleport breaks tracking.</p><p>Open Map and tap or slide to inspect. Tap empty land and confirm to jump. Fuel is health. A black tank has 10% or less remaining.</p></details>
+<details><summary>How to play</summary><p>Tap ground to move. Hold an enemy to fire within eight tiles. Blue water blocks movement. Rocks also block shots. Radar sweeps five tiles. Extra scans the entire view. Tap a weapon twice to return to shells. Log opens battle reports, settings and Exit. Scan for crates and enemy mines. Drive over green cans to restore fuel.</p><p>Tap the backpack to change ammo. Shields work automatically. After a rival escapes, use Lock within three seconds. A second teleport breaks tracking.</p><p>Open Map and hover or slide to inspect. Tap anywhere on the map to teleport there, as long as you have the fuel. Water and rock put you on the nearest open tile. Press Q to go back to the lobby. A destroyed tank returns after 10 seconds. Fuel is health. A black tank has 10% or less remaining.</p></details>
 </section>
 <section class="controls">
 <div id="status">Loading artwork…</div>
+<button type="button" id="openBoard" disabled>Leaderboards</button>
 <div id="slots"></div>
 <form id="create"><label for="name">Callsign</label>
 <input id="name" placeholder="Choose a tank name" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{1,13}" maxlength="14" autocomplete="off">
 <label>Faction</label><div class="teams" id="teams"></div>
 <div id="maps" hidden><label>Map</label><div class="choices" id="mapChoice"></div></div>
 <button class="gold" id="make" disabled>Create tank</button></form>
-<div id="ranks"></div>
 <details id="settings"><summary>Settings</summary><label>Bottom layout</label><div id="layoutChoice"></div></details>
 </section></main>
+<section id="board" hidden aria-labelledby="boardTitle">
+<header><button type="button" id="boardBack">← Lobby</button><h1 id="boardTitle">Leaderboards</h1><p id="boardAbout"></p></header>
+<div id="boardPeriods" class="tabs" role="group" aria-label="Period"></div>
+<div class="filters"><div id="boardTeams" role="group" aria-label="Factions"></div>
+<select id="boardRank" aria-label="Rank"></select>
+<input id="boardSearch" type="search" maxlength="14" placeholder="Find a tank" aria-label="Find a tank" autocomplete="off"></div>
+<div class="scroll"><table id="boardTable"><thead><tr><th class="num">#</th><th>Tank</th><th>Rank</th><th class="awards">Awards</th><th class="num">Points</th><th class="num">Kills</th><th class="num">Deaths</th></tr></thead><tbody id="boardRows"></tbody></table>
+<p id="boardEmpty" role="status" hidden></p></div>
+<footer><button type="button" id="boardPrev">Previous</button><span id="boardPage"></span><button type="button" id="boardNext">Next</button></footer>
+</section>
 <section id="battle" hidden>
 <div id="stage"><canvas width="1064" height="504" id="field" aria-label="Battlefield"></canvas>
 <div id="top"></div>
@@ -27,6 +37,9 @@
 <div id="notice" role="status"></div><div id="reloadTrack"><div id="reload"></div></div>
 <div id="sheet" hidden></div></div>
 <nav id="dock"></nav>
+<div id="leaving" role="status" hidden><span id="leavingText"></span><button type="button" id="stay">Stay (Q)</button></div>
+<div id="death" hidden></div>
 </section>
+<dialog id="tankCard" aria-label="Tank details"></dialog>
 <dialog id="confirm"><h2>Delete tank?</h2><p id="prompt"></p><button id="no">Cancel</button> <button id="yes">Delete permanently</button></dialog>
-<script src="./wasm_exec.js"></script><script src="./loader.js"></script><script src="./atlas.js"></script><script src="./terrain.js"></script><script src="./hud.js"></script><script src="./draw.js"></script><script src="./action.js"></script><script src="./dock.js"></script><script src="./main.js"></script></body></html>
+<script src="./wasm_exec.js"></script><script src="./loader.js"></script><script src="./config.js"></script><script src="./atlas.js"></script><script src="./terrain.js"></script><script src="./hud.js"></script><script src="./draw.js"></script><script src="./action.js"></script><script src="./dock.js"></script><script src="./teleport.js"></script><script src="./leave.js"></script><script src="./main.js"></script><script src="./board.js"></script></body></html>
